@@ -38,7 +38,8 @@ class NavigationTests(unittest.TestCase):
 
         labels = [options["title"] for _, options in declared_pages]
         self.assertEqual(labels[0], "Home")
-        self.assertIn("5. Candidate Shortlist", labels)
+        self.assertIn("3. Docking Evidence", labels)
+        self.assertIn("5. Evidence Report", labels)
         self.assertEqual(navigation_sections, ["Overview", "Screening workflow", "Account"])
         self.assertEqual(navigation_ran, [True])
 

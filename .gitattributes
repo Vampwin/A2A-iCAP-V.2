@@ -1,0 +1,6 @@
+# Model and evidence hashes refer to exact bytes, on every checkout platform.
+# Preserve downloaded assets and fixed-column chemistry files without CRLF conversion.
+models/** -text
+data/** -text
+assets/** -text
+*.sh text eol=lf

@@ -90,7 +90,7 @@ def _render_pubchem_fallback(mol, caption: str, width: int, height: int) -> bool
             if response.status != 200:
                 return False
             png_bytes = response.read()
-        st.image(png_bytes, caption=caption, use_container_width=False)
+        st.image(png_bytes, caption=caption, width="content")
         return True
     except Exception:
         return False
@@ -106,7 +106,7 @@ def render_molecule_2d(
     try:
         mol = _prepare_molecule(smiles)
     except (TypeError, ValueError):
-        st.warning("Invalid SMILES — cannot render 2D structure.")
+        st.warning("Invalid SMILES. The 2D structure cannot be drawn.")
         return
 
     try:
@@ -129,7 +129,8 @@ def render_molecule_2d(
     except Exception:
         pass
 
-    if _render_pubchem_fallback(mol, caption, width, height):
+    from utils.demo_session import is_demo_mode
+    if not is_demo_mode() and _render_pubchem_fallback(mol, caption, width, height):
         return
 
     st.caption(f"2D viewer unavailable  |  SMILES: `{Chem.MolToSmiles(mol)}`")

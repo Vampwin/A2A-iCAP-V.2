@@ -1,0 +1,10 @@
+{
+  "purpose": "Public structures for demonstrating file input and calculations; no assay labels or expected prediction scores are supplied.",
+  "retrieved_on": "2026-12-19",
+  "source": "PubChem compound records, SMILES field; stereochemistry is preserved.",
+  "records": [
+    {"compound_id": "DEMO-CAFFEINE", "pubchem_cid": 2519, "source_url": "https://pubchem.ncbi.nlm.nih.gov/compound/2519"},
+    {"compound_id": "DEMO-ADENOSINE", "pubchem_cid": 60961, "source_url": "https://pubchem.ncbi.nlm.nih.gov/compound/60961"},
+    {"compound_id": "DEMO-ISTRADEFYLLINE", "pubchem_cid": 5311037, "source_url": "https://pubchem.ncbi.nlm.nih.gov/compound/5311037"}
+  ]
+}

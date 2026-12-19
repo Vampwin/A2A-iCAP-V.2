@@ -1,0 +1,11 @@
+{
+  "engine_version": "1.2.7",
+  "preparation_engine": "RDKit + Meeko",
+  "preparation_version": "0.9.0",
+  "pose_energies_kcal_mol": [
+    -8.627,
+    -8.424,
+    -8.415
+  ],
+  "vina_affinity_kcal_mol": -8.627
+}

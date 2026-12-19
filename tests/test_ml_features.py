@@ -43,10 +43,9 @@ def mol():
 
 
 class TestFingerprintSettings:
-    """These values come from the KNIME RDKit Fingerprint node that produced
-    the model's training features (fp_type=rdkit, num_bits=1024, paths 1-7)."""
+    """Lock the shipped legacy RF contract; KNIME research parity is unverified."""
 
-    def test_settings_match_the_knime_workflow(self):
+    def test_settings_match_the_shipped_feature_contract(self):
         assert (FP_MIN_PATH, FP_MAX_PATH, FP_NBITS) == (1, 7, 1024)
 
     def test_bitvector_has_one_column_per_bit(self, mol):
@@ -106,10 +105,9 @@ class TestFeatureMatrix:
         assert list(frame.columns) == names
         assert bool(valid.iloc[0])
 
-    def test_unknown_feature_names_become_zero_not_an_error(self):
-        frame, _ = calculate_ml_features_from_smiles(
-            [CAFFEINE], ["SlogP", "NotARealDescriptor"])
-        assert frame["NotARealDescriptor"].iloc[0] == 0
+    def test_unknown_feature_names_fail_instead_of_inventing_zero(self):
+        with pytest.raises(ValueError, match="Unsupported model features"):
+            calculate_ml_features_from_smiles([CAFFEINE], ["SlogP", "NotARealDescriptor"])
 
     def test_invalid_smiles_is_flagged_and_zero_filled(self):
         frame, valid = calculate_ml_features_from_smiles(

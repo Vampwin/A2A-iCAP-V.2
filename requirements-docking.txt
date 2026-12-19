@@ -1,0 +1,5 @@
+# Optional live Python Vina runner, in addition to requirements-demo.txt.
+# Recorded replay works without these packages. Tested on Linux; Windows live Vina is untested.
+vina==1.2.7
+meeko==0.9.0
+gemmi==0.7.5

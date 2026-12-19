@@ -1,0 +1,117 @@
+/* Screen and recording layout. Keep Streamlit navigation and keyboard controls native. */
+:root { --brand:#086e65; --ink:#123744; --muted:#4b6470; --line:#d5e4e4; }
+.stMainBlockContainer { max-width:1190px; padding:3.25rem clamp(1.4rem,4vw,4.5rem) 5rem; }
+[data-testid="stSidebar"] { background:#f2f7f7; border-right:1px solid var(--line); }
+[data-testid="stSidebarHeader"] { padding-top:1.1rem; padding-bottom:1rem; }
+[data-testid="stSidebarNavLink"] { min-height:42px; border-radius:8px; padding-inline:12px; }
+[data-testid="stSidebarNavLink"][aria-current="page"] { background:#d5ebe7; color:#07594f; }
+/* The current page's own background hides Streamlit's focus style, so a keyboard
+   user loses the ring for exactly that one stop. */
+[data-testid="stSidebarNavLink"]:focus-visible { outline:2px solid var(--brand); outline-offset:2px; }
+[data-testid="stSidebarNavLink"] span { color:var(--ink); font-weight:550; }
+[data-testid="stSidebarNavLink"] [data-testid="stIconMaterial"] { color:var(--brand); }
+[data-testid="stSidebarNavSeparator"] { margin-block:0.6rem; }
+[data-testid="stSidebarUserContent"] { padding-top:0.5rem; }
+[data-testid="stMain"] h1, [data-testid="stMain"] h2, [data-testid="stMain"] h3 {
+    color:var(--ink); letter-spacing:-.035em; line-height:1.13; padding:0; text-wrap:balance;
+}
+[data-testid="stMain"] h1 { font-size:clamp(2rem,3.4vw,3.05rem); }
+[data-testid="stMain"] h3 { font-size:1.5rem; }
+[data-testid="stCaptionContainer"] p { color:var(--muted); font-size:.91rem; }
+.step-label { display:flex; align-items:center; flex-wrap:wrap; gap:8px 18px; font-size:.86rem;
+    color:var(--brand); font-weight:700; border-top:3px solid var(--brand); padding-top:1rem; }
+.step-label span { margin-left:auto; color:var(--muted); font-weight:500; }
+.st-key-intro {
+    background:linear-gradient(112deg,#102f40,#0a5055);
+    border-radius:20px; padding:clamp(1.4rem,3.1vw,3.1rem); margin-bottom:.8rem;
+}
+.st-key-intro [data-testid="stCaptionContainer"] p { color:#95e7d3; letter-spacing:.13em; font-weight:700; font-size:.78rem; }
+[data-testid="stMain"] .st-key-intro h1 { color:white; font-size:clamp(2.1rem,4.2vw,4.5rem); letter-spacing:-.045em; line-height:1.02; }
+.st-key-intro .stMarkdown p { color:#e2efef; font-size:1.06rem; line-height:1.5; }
+.structure { margin:auto; max-width:500px; text-align:center; color:var(--ink); }
+.structure img { width:100%; height:auto; }
+.structure figcaption { font-size:.88rem; margin-top:10px; }
+.st-key-sources [data-testid="stColumn"] { padding:1.15rem; background:#f3f8f8; border-radius:12px; border-top:3px solid #148475; }
+.st-key-sources [data-testid="stColumn"]:nth-child(2) { border-color:#b37727; background:#fcf8ef; }
+.st-key-sources [data-testid="stVerticalBlock"] { gap:.4rem; }
+.st-key-sources strong { font-size:1.15rem; color:var(--ink); }
+.st-key-sources [data-testid="stCaptionContainer"] p { font-weight:650; }
+.stButton button, .stDownloadButton button, .stFormSubmitButton button, .stPopover button, .stPageLink a {
+    min-height:44px; border-radius:9px; padding-inline:1rem;
+}
+.stButton button p, .stDownloadButton button p, .stFormSubmitButton button p, .stPageLink a p { font-weight:600; }
+.st-key-intro .stButton button { background:#a2efdb; color:#08383b; border:none; min-height:50px; }
+.st-key-intro .stButton button:hover { background:#c7fff0; color:#062d32; }
+.stPageLink a { color:var(--brand); border:1px solid var(--line); }
+.stPageLink a:hover { background:#edf7f6; }
+.stExpander details { border-color:var(--line); border-radius:10px; }
+.stExpander summary { min-height:44px; }
+/* Same card as .tile below, so a number looks the same whichever widget drew it. */
+[data-testid="stMetric"] { max-width:340px; padding:12px 14px; background:#f2f8f7;
+    border:1px solid var(--line); border-radius:12px; }
+.stRadio [role="radiogroup"] { gap:.35rem .95rem; }
+.stRadio [role="radiogroup"] label { min-height:44px; }
+[data-testid="stCheckbox"] label { min-height:44px; align-items:center; }
+.stSelectbox .react-aria-ComboBox > div { min-height:44px; }
+.stSelectbox .react-aria-ComboBox input, .stSelectbox .react-aria-ComboBox button { min-height:42px; }
+.stTextInput input, .stNumberInput input { min-height:44px; }
+/* One grid for a step's counts and its per-candidate badges. The column count
+   comes from the card count, so a row never wraps and leaves one card stranded
+   at double width or beside an empty slot. */
+.card-grid { display:grid; gap:10px; margin-bottom:14px; align-items:stretch; }
+.card-grid.cols-1 { grid-template-columns:minmax(0,340px); }
+.card-grid.cols-2 { grid-template-columns:repeat(2,minmax(0,1fr)); }
+.card-grid.cols-3 { grid-template-columns:repeat(3,minmax(0,1fr)); }
+.card-grid.cols-4 { grid-template-columns:repeat(4,minmax(0,1fr)); }
+.tile { display:flex; flex-direction:column; background:#f2f8f7; border:1px solid var(--line);
+    border-radius:12px; padding:12px 14px; }
+.tile-label { display:block; font-size:.8rem; color:var(--muted); font-weight:650; }
+.tile-value { display:block; margin-top:2px; font-size:2.05rem; font-weight:700; color:var(--ink);
+    line-height:1.18; font-variant-numeric:tabular-nums; }
+.tile-note { display:block; margin-top:auto; font-size:.79rem; color:var(--muted); line-height:1.35; }
+.glossary-definition { color:var(--muted); font-size:.88rem; }
+/* The hero animation, and the still frame it ends on, shown instead for a
+   visitor whose system asks for reduced motion. */
+.logo-card { width:100%; margin:.2rem auto 1.1rem; border-radius:20px; overflow:hidden;
+    background:#fff; border:1px solid #d6efef; box-shadow:0 10px 32px rgba(27,107,107,.16); }
+.logo-card video, .logo-card img { display:block; width:100%; height:auto; }
+.logo-card .logo-still { display:none; }
+@media(prefers-reduced-motion:reduce) {
+    .logo-card.has-still .logo-video { display:none; }
+    .logo-card .logo-still { display:block; }
+}
+@media(max-width:760px) {
+    .stMainBlockContainer { padding:3.6rem 1rem 4rem; }
+    .step-label { font-size:.8rem; }
+    .structure img { max-height:130px; }
+    .st-key-intro { padding:1.25rem; }
+    .st-key-intro .stButton button { padding-inline:.65rem; }
+    .st-key-intro .stButton button p { font-size:.93rem; }
+}
+/* Below a laptop the cards stack, all the same width, each count on one line
+   with its label, so the table it describes stays on the first screen and no
+   card has to squeeze its label into 145px. */
+@media(max-width:860px) {
+    .card-grid.cols-1, .card-grid.cols-2, .card-grid.cols-3, .card-grid.cols-4 {
+        grid-template-columns:minmax(0,1fr); gap:8px;
+    }
+    .tile { display:grid; grid-template-columns:1fr auto; align-items:baseline;
+        column-gap:12px; padding:10px 12px; }
+    .tile-value { margin-top:0; font-size:1.45rem; text-align:right; }
+    .tile-note { grid-column:1 / -1; margin-top:1px; }
+}
+/* Keep source labels legible at recording resolution. */
+[data-testid="stCaptionContainer"], .stCaptionContainer, [data-testid="stCaptionContainer"] p {
+    opacity:1 !important; color:#405b66 !important;
+}
+.st-key-intro [data-testid="stCaptionContainer"], .st-key-intro [data-testid="stCaptionContainer"] p {
+    color:#a2efdb !important;
+}
+.st-key-sources [data-testid="stCaptionContainer"] p { color:#08665d !important; }
+.st-key-sources [data-testid="stColumn"]:nth-child(2) [data-testid="stCaptionContainer"] p { color:#845419 !important; }
+/* Give the original 3:1 logo room and stack the hero in narrow preview panes. */
+[data-testid="stSidebarHeader"] img[alt="Logo"] { width:174px; height:auto; max-width:100%; }
+@media (max-width:1040px) {
+    .st-key-intro [data-testid="stHorizontalBlock"] { flex-direction:column; }
+    .st-key-intro [data-testid="stColumn"] { width:100%; flex:1 1 auto; }
+}

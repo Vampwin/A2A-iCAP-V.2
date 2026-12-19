@@ -3,41 +3,41 @@
 import streamlit as st
 
 
-st.set_page_config(page_title="A₂A-iCAP Platform", page_icon="🧪", layout="wide")
+st.set_page_config(page_title="A₂A-iCAP Platform", page_icon="assets/a2a_icap_logo.png", layout="wide")
 
 pages = {
     "Overview": [
-        st.Page("pages/0_Home.py", title="Home", icon="🏠", default=True),
+        st.Page("pages/0_Home.py", title="Home", icon=":material/home:", default=True),
     ],
     "Screening workflow": [
         st.Page(
             "pages/1_Compound_Input.py",
             title="1. Add Candidates",
-            icon="🧪",
+            icon=":material/science:",
             url_path="Compound_Input",
         ),
         st.Page(
             "pages/2_ML_Prediction.py",
             title="2. AI Target Screen",
-            icon="🤖",
+            icon=":material/query_stats:",
             url_path="ML_Prediction",
         ),
         st.Page(
             "pages/3_Docking_Evidence.py",
-            title="3. Simulated Target Fit",
-            icon="🧬",
+            title="3. Docking Evidence",
+            icon=":material/hub:",
             url_path="Docking_Evidence",
         ),
         st.Page(
             "pages/4_Drug_Likeness.py",
             title="4. Early Developability",
-            icon="📊",
+            icon=":material/tune:",
             url_path="Drug_Likeness",
         ),
         st.Page(
             "pages/5_Consensus_Ranking.py",
-            title="5. Candidate Shortlist",
-            icon="🏆",
+            title="5. Evidence Report",
+            icon=":material/article:",
             url_path="Consensus_Ranking",
         ),
     ],
@@ -45,7 +45,7 @@ pages = {
         st.Page(
             "pages/6_Account_Settings.py",
             title="Account Settings",
-            icon="👤",
+            icon=":material/person:",
             url_path="Account_Settings",
         ),
     ],

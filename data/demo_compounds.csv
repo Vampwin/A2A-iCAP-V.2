@@ -1,0 +1,4 @@
+compound_id,compound_name,canonical_smiles,pubchem_cid,source_url
+DEMO-CAFFEINE,Caffeine,CN1C=NC2=C1C(=O)N(C(=O)N2C)C,2519,https://pubchem.ncbi.nlm.nih.gov/compound/2519
+DEMO-ADENOSINE,Adenosine,C1=NC(=C2C(=N1)N(C=N2)[C@H]3[C@@H]([C@@H]([C@H](O3)CO)O)O)N,60961,https://pubchem.ncbi.nlm.nih.gov/compound/60961
+DEMO-ISTRADEFYLLINE,Istradefylline,CCN1C2=C(C(=O)N(C1=O)CC)N(C(=N2)/C=C/C3=CC(=C(C=C3)OC)OC)C,5311037,https://pubchem.ncbi.nlm.nih.gov/compound/5311037

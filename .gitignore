@@ -3,6 +3,9 @@
 
 # Python
 __pycache__/
+.pytest_cache/
+.coverage
+htmlcov/
 *.pyc
 *.pyo
 *.pyd
@@ -27,6 +30,10 @@ Thumbs.db
 .vscode/
 .idea/
 *.swp
+
+# Local browser-test recordings and dependency installations
+playwright-report/
+test-results/
 
 # Claude Code local dev config
 .claude/
