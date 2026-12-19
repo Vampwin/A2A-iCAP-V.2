@@ -32,8 +32,19 @@ RESULT_KEYS = {
 
 
 def is_demo_mode() -> bool:
-    """Local demonstration is a server-side opt-in, never a URL option."""
-    return os.environ.get("A2A_DEMO_MODE", "").strip() == "1"
+    """Demonstration mode is a server-side opt-in, never a URL option.
+
+    Either the A2A_DEMO_MODE environment variable or a secret of the same name,
+    so a hosted deployment can turn it on from its own secrets panel without
+    depending on the host also exporting secrets as environment variables.
+    """
+    if os.environ.get("A2A_DEMO_MODE", "").strip() == "1":
+        return True
+    try:
+        return str(st.secrets.get("A2A_DEMO_MODE", "")).strip() == "1"
+    except Exception:
+        # No secrets file configured: that is simply "not opted in".
+        return False
 
 
 def utc_now() -> str:
