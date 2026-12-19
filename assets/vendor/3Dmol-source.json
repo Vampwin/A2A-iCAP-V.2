@@ -1,0 +1,8 @@
+{
+  "name": "3Dmol.js",
+  "version": "3.0.0",
+  "source": "https://cdn.jsdelivr.net/npm/3dmol@3.0.0/build/3Dmol-min.js",
+  "upstream": "https://github.com/3dmol/3Dmol.js",
+  "license": "BSD-3-Clause (with bundled dependency notices)",
+  "sha256": "a886e24944310cea8111915209efb2c1246e327858a898ad56ac90fccc314053"
+}

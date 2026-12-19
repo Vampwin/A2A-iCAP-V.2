@@ -22,10 +22,10 @@ def format_activity_percentages(active_probability):
     except (TypeError, ValueError):
         return "N/A", "N/A"
 
-    if not math.isfinite(probability):
+    if not math.isfinite(probability) or not 0 <= probability <= 1:
         return "N/A", "N/A"
 
-    active_percent = max(0.0, min(100.0, probability * 100))
+    active_percent = probability * 100
     return f"{active_percent:.0f}%", f"{100 - active_percent:.0f}%"
 
 
@@ -36,7 +36,7 @@ def activity_signal_tone(active_probability) -> str:
     except (TypeError, ValueError):
         return "neutral"
 
-    if not math.isfinite(probability):
+    if not math.isfinite(probability) or not 0 <= probability <= 1:
         return "neutral"
     if probability >= 0.65:
         return "good"

@@ -1,0 +1,10 @@
+{
+  "schema_version": 1,
+  "description": "Expected hashes for the bundled legacy demonstration artifacts. No research KNIME parity is asserted.",
+  "sha256": {
+    "models/final_model.pkl": "aee25b341c8925f8609244ceb1c1ab78514821f80a7369f5c286718e4713aebd",
+    "models/feature_names.pkl": "3ef9395a807e9ece0ac2017af0f487c6d996788c637ed36f4231dfe6459b76dc",
+    "models/ad_reference.json": "4de3a430a3250292bf13d5b75ddb9b0958a1dc62c8206b073c59722443da6ada",
+    "models/threshold.json": "5e446e00bd527d7b452eb55a648ac3d35edad5e9217cb9052a09c187b7c61c4b"
+  }
+}

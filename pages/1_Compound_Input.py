@@ -1,232 +1,156 @@
-import re
-import streamlit as st
+"""Candidate input: validated structures, explicit exclusions, stable identities."""
+import json
+from urllib.parse import quote
+from urllib.request import urlopen
+
 import pandas as pd
-import pubchempy as pcp
+import streamlit as st
 
+from utils.demo_session import (ROOT, candidate_selector, commit_compounds, csv_bytes,
+    load_demo_compounds, read_csv_upload, render_step_footer, validate_compounds)
 from utils.molecule_drawer import render_molecule_2d
-from utils.ui_style import apply_poster_style, render_glossary_sidebar
-from utils.auth import require_login, render_sidebar_user
-from utils.wizard import render_wizard_sidebar
+from utils.ui_style import render_workflow_page
+
+render_workflow_page(1, "Add candidates", "Start with the public reference set or add your own molecules. Each structure gets a stable ID for matching evidence.")
 
 
-sb = require_login()
-apply_poster_style()
-render_sidebar_user(sb)
-render_wizard_sidebar(current_step=1)
-render_glossary_sidebar()
+
+def clear_pending():
+    st.session_state.pop("pending_candidates", None)
 
 
-st.title("🧪 Step 1: Add candidates to compare")
-st.caption("Start with the molecules you want the platform to screen and rank.")
+def save_candidates(frame, source, excluded=0):
+    commit_compounds(frame, source=source, rejected_count=excluded)
+    st.session_state.pop("pending_candidates", None)
+    st.rerun()
 
 
-# --------------- Helper functions ---------------
-
-def is_cas_like(text):
-    if text is None:
-        return False
-    return bool(re.fullmatch(r"\d{2,7}-\d{2}-\d", str(text).strip()))
-
-
-def choose_readable_synonym(synonyms, fallback):
-    if not synonyms:
-        return fallback
-    for synonym in synonyms:
-        synonym = str(synonym).strip()
-        if not synonym or is_cas_like(synonym):
-            continue
-        if len(synonym) <= 80:
-            return synonym
-    return fallback
-
-
-def lookup_pubchem(identifier):
+def validate_and_save(raw, source):
+    st.session_state.pop("pending_candidates", None)
     try:
-        compounds = pcp.get_compounds(identifier, namespace="name")
-        if not compounds:
-            return None
-        compound = compounds[0]
-        synonyms = compound.synonyms or []
-        matched_name = choose_readable_synonym(synonyms=synonyms, fallback=identifier)
-        return {
-            "pubchem_cid": compound.cid,
-            "matched_name": matched_name,
-            "iupac_name": compound.iupac_name,
-            "molecular_formula": compound.molecular_formula,
-            "molecular_weight": compound.molecular_weight,
-            "canonical_smiles": compound.canonical_smiles,
-            "isomeric_smiles": compound.isomeric_smiles,
-        }
-    except Exception as e:
-        st.error(f"PubChem lookup failed: {e}")
-        return None
+        valid, invalid = validate_compounds(raw)
+    except ValueError as exc:
+        st.error(str(exc))
+        return
+    if valid.empty:
+        st.error("No valid structures were found. The saved workspace has not changed.")
+        st.dataframe(invalid, hide_index=True, width="stretch")
+    elif not invalid.empty:
+        st.session_state["pending_candidates"] = {"valid": valid, "invalid": invalid, "source": source}
+    else:
+        save_candidates(valid, source)
 
 
-# --------------- Action box ---------------
+has_result = "compound_df" in st.session_state
+with st.expander("Replace candidates") if has_result else st.container():
+    if has_result:
+        st.caption("Saving a set clears all previous results and the report. Download any work you want to keep first.")
+    source_mode = st.radio("Input source", ["Public reference set", "Paste SMILES", "Upload CSV", "PubChem lookup (online)"],
+        horizontal=True, key="input_source_mode",
+        on_change=clear_pending)
 
-st.markdown(
-    """
-    <div class="poster-box" style="border-left-color:#1B6B6B; background:#F0FAFA;">
-    <b>Why this step matters:</b> Every later result depends on having the correct chemical structure.<br><br>
-    1. Add one candidate by name or identifier, or upload a candidate list<br>
-    2. Confirm that the displayed structure matches the molecule you intended<br>
-    3. Continue to <b>Step 2</b> to screen for an early A<sub>2A</sub> activity signal
-    </div>
-    """,
-    unsafe_allow_html=True,
-)
+    if source_mode == "Public reference set":
+        demo = load_demo_compounds()
+        st.write("These three PubChem structures contain no activity labels. Step 2 calculates their model scores locally.")
+        st.dataframe(demo[["compound_name", "molecular_formula", "pubchem_cid", "compound_id"]], hide_index=True, width="stretch",
+            column_config={"compound_name": "Candidate", "molecular_formula": "Formula", "pubchem_cid": "PubChem CID", "compound_id": "Candidate ID"})
+        action, download = st.columns([1, 1])
+        with action:
+            if st.button("Load public reference set", type="primary", key="load_demo_compounds", width="stretch"):
+                save_candidates(demo, "Bundled public reference structures · PubChem")
+        with download:
+            st.download_button("Download example input CSV", (ROOT / "data" / "demo_compounds.csv").read_bytes(),
+                "demo_compounds.csv", "text/csv", width="stretch")
+        st.caption("Structure sources: [Caffeine · CID 2519](https://pubchem.ncbi.nlm.nih.gov/compound/2519), [Adenosine · CID 60961](https://pubchem.ncbi.nlm.nih.gov/compound/60961), [Istradefylline · CID 5311037](https://pubchem.ncbi.nlm.nih.gov/compound/5311037). No expected activity labels are included.")
 
-# --------------- Input mode ---------------
+    elif source_mode == "Paste SMILES":
+        with st.form("smiles_input"):
+            name = st.text_input("Candidate name", placeholder="My candidate", key="input_name")
+            smiles = st.text_area("SMILES", placeholder="Paste one molecular structure", key="input_smiles")
+            submitted = st.form_submit_button("Validate and save candidate", type="primary")
+        if submitted:
+            validate_and_save(pd.DataFrame([{"compound_name": name, "canonical_smiles": smiles}]), "User-entered SMILES")
 
-input_mode = st.selectbox(
-    "Input type",
-    ["Compound name", "CAS No.", "SMILES", "CSV upload"],
-    label_visibility="collapsed",
-)
+    elif source_mode == "Upload CSV":
+        st.write("Use a name column and a SMILES column. An optional unique `compound_id` links external evidence. Optional `logd7_4` and `pka` columns enable CNS MPO calculation.")
+        upload = st.file_uploader("Candidate CSV · UTF-8, up to 10 MB", type=["csv"], key="input_csv",
+            on_change=clear_pending)
+        if upload is not None:
+            try:
+                raw = read_csv_upload(upload)
+                columns = list(raw.columns)
+                st.dataframe(raw.head(10), hide_index=True, width="stretch")
+                name_default = next((c for c in ["compound_name", "name", "Name"] if c in columns), columns[0])
+                smiles_default = next((c for c in ["canonical_smiles", "smiles", "SMILES"] if c in columns), columns[-1])
+                left, right = st.columns(2)
+                name_col = left.selectbox("Candidate name column", columns, index=columns.index(name_default), on_change=clear_pending)
+                smiles_col = right.selectbox("SMILES column", columns, index=columns.index(smiles_default), on_change=clear_pending)
+                provided_ids = st.checkbox("Use the CSV's compound_id values", value=True, on_change=clear_pending) if "compound_id" in raw else False
+                if name_col == smiles_col:
+                    st.warning("Choose a different column for names and structures.")
+                if st.button("Validate CSV", type="primary", disabled=name_col == smiles_col):
+                    mapped = raw.copy()
+                    mapped["compound_name"] = raw[name_col]
+                    mapped["canonical_smiles"] = raw[smiles_col]
+                    if not provided_ids:
+                        mapped = mapped.drop(columns=["compound_id"], errors="ignore")
+                    validate_and_save(mapped, f"Uploaded CSV: {upload.name}")
+            except ValueError as exc:
+                st.error(str(exc))
 
-compound_df = None
-
-if input_mode in ["Compound name", "CAS No.", "SMILES"]:
-    col_a, col_b = st.columns([2, 1])
-    with col_a:
-        user_input = st.text_input(
-        "Candidate name or identifier",
-            placeholder="e.g. caffeine, 58-08-2, or a SMILES string",
-        )
-    with col_b:
-        compound_name = st.text_input(
-            "Name shown in reports (optional)",
-            placeholder="e.g. Caffeine",
-        )
-
-    if st.button("🔍 Resolve compound", type="primary"):
-        if not user_input.strip():
-            st.error("Please enter a compound identifier.")
-        else:
-            if input_mode == "SMILES":
-                display_name = compound_name.strip() if compound_name.strip() else user_input.strip()
-                compound_df = pd.DataFrame({
-                    "input_type": [input_mode],
-                    "input_value": [user_input.strip()],
-                    "compound_name": [display_name],
-                    "pubchem_cid": [""],
-                    "matched_name": [display_name],
-                    "iupac_name": [""],
-                    "molecular_formula": [""],
-                    "molecular_weight": [""],
-                    "canonical_smiles": [user_input.strip()],
-                    "isomeric_smiles": [""],
-                    "status": ["Ready"],
-                })
-                st.session_state["compound_df"] = compound_df
-                st.success("✅ SMILES saved — proceed to Step 2.")
+    else:
+        st.info("This optional lookup contacts PubChem. The reference set and SMILES/CSV inputs work offline.")
+        with st.form("pubchem_input"):
+            query = st.text_input("Compound name or CAS number", key="pubchem_query")
+            search = st.form_submit_button("Look up structure")
+        if search:
+            if not query.strip():
+                st.error("Enter a compound name or CAS number.")
             else:
-                with st.spinner("Searching PubChem..."):
-                    pubchem_result = lookup_pubchem(user_input.strip())
-
-                if pubchem_result is None:
-                    st.error("Compound not found in PubChem. Check the spelling or enter a SMILES directly.")
-                else:
-                    if compound_name.strip():
-                        display_name = compound_name.strip()
-                    elif input_mode == "Compound name":
-                        display_name = user_input.strip().title()
+                try:
+                    url = f"https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/{quote(query.strip(), safe='')}/property/IsomericSMILES,MolecularFormula/JSON"
+                    with st.spinner("Looking up the public structure…"):
+                        with urlopen(url, timeout=12) as response:
+                            records = json.load(response)["PropertyTable"]["Properties"]
+                    if len(records) != 1:
+                        st.error("PubChem returned multiple structures. Use a specific CID or paste the intended SMILES instead.")
                     else:
-                        display_name = pubchem_result["matched_name"]
+                        record = records[0]
+                        structure = record.get("SMILES", record.get("IsomericSMILES", record.get("CanonicalSMILES", "")))
+                        validate_and_save(pd.DataFrame([{"compound_name": query.strip(), "canonical_smiles": structure,
+                            "pubchem_cid": record["CID"], "source_url": f"https://pubchem.ncbi.nlm.nih.gov/compound/{record['CID']}"}]), f"PubChem lookup: {query.strip()}")
+                except Exception:
+                    st.error("PubChem could not resolve this request. Check the identifier, or use SMILES/CSV input to continue offline.")
 
-                    compound_df = pd.DataFrame({
-                        "input_type": [input_mode],
-                        "input_value": [user_input.strip()],
-                        "compound_name": [display_name],
-                        "pubchem_cid": [pubchem_result["pubchem_cid"]],
-                        "matched_name": [pubchem_result["matched_name"]],
-                        "iupac_name": [pubchem_result["iupac_name"]],
-                        "molecular_formula": [pubchem_result["molecular_formula"]],
-                        "molecular_weight": [pubchem_result["molecular_weight"]],
-                        "canonical_smiles": [pubchem_result["canonical_smiles"]],
-                        "isomeric_smiles": [pubchem_result["isomeric_smiles"]],
-                        "status": ["Ready"],
-                    })
-                    st.session_state["compound_df"] = compound_df
-                    st.success("✅ Compound found — proceed to Step 2.")
-
-elif input_mode == "CSV upload":
-    st.info("For a candidate list, the CSV needs one name column and one chemical-structure (SMILES) column.")
-    uploaded_file = st.file_uploader("Upload CSV file", type=["csv"])
-
-    if uploaded_file is not None:
-        compound_df_raw = pd.read_csv(uploaded_file)
-
-        columns = compound_df_raw.columns.tolist()
-        col_a, col_b = st.columns(2)
-        with col_a:
-            compound_name_col = st.selectbox("Compound name column", columns)
-        with col_b:
-            smiles_col = st.selectbox("SMILES column", columns)
-
-        with st.expander("Preview uploaded data"):
-            st.dataframe(compound_df_raw.head(20), use_container_width=True)
-
-        if st.button("✅ Confirm column mapping", type="primary"):
-            compound_df = pd.DataFrame({
-                "input_type": ["CSV upload"] * len(compound_df_raw),
-                "input_value": compound_df_raw[compound_name_col].astype(str),
-                "compound_name": compound_df_raw[compound_name_col].astype(str),
-                "canonical_smiles": compound_df_raw[smiles_col].astype(str),
-                "status": ["Ready"] * len(compound_df_raw),
-            })
-            compound_df = compound_df[compound_df["canonical_smiles"].notna()]
-            compound_df = compound_df[compound_df["canonical_smiles"].str.strip() != ""]
-            compound_df = compound_df.reset_index(drop=True)
-            st.session_state["compound_df"] = compound_df
-            st.success(f"✅ {len(compound_df)} compounds loaded — proceed to Step 2.")
-
-
-# --------------- Saved data & preview ---------------
-
-st.divider()
+pending = st.session_state.get("pending_candidates")
+if pending:
+    st.warning(f"{len(pending['invalid'])} invalid rows need attention. The saved candidates are unchanged.")
+    st.caption(f"Pending import: {pending['source']}")
+    st.dataframe(pending["invalid"], hide_index=True, width="stretch")
+    st.download_button("Download rejected rows", csv_bytes(pending["invalid"]), "rejected_candidates.csv", "text/csv")
+    if st.button(f"Save {len(pending['valid'])} valid candidates and exclude {len(pending['invalid'])} invalid rows", type="primary"):
+        save_candidates(pending["valid"], pending["source"], len(pending["invalid"]))
 
 if "compound_df" in st.session_state:
-    saved_df = st.session_state["compound_df"]
-    st.markdown(f"**Candidates ready for screening: {len(saved_df)}**")
-
-    col_left, col_right = st.columns([1.2, 0.8])
-
-    with col_left:
-        st.dataframe(saved_df[["compound_name", "canonical_smiles", "status"]].rename(
-            columns={"compound_name": "Name", "canonical_smiles": "SMILES", "status": "Status"}
-        ), use_container_width=True)
-
-    with col_right:
-        if "compound_name" in saved_df.columns and "canonical_smiles" in saved_df.columns:
-            selected_preview = st.selectbox(
-                "Confirm candidate structure",
-                saved_df["compound_name"].astype(str).tolist(),
-                key="page1_structure_preview",
-            )
-            selected_row = saved_df[saved_df["compound_name"].astype(str) == selected_preview].iloc[0]
-            selected_smiles = selected_row["canonical_smiles"]
-            if pd.isna(selected_smiles) or str(selected_smiles).strip() == "":
-                st.warning("No SMILES available.")
-            else:
-                render_molecule_2d(selected_smiles, caption=selected_preview, width=340, height=260)
-
-    with st.expander("Full compound details"):
-        st.dataframe(saved_df, use_container_width=True)
-
-else:
-    st.info("No candidates have been added yet. Enter a name or upload a list to begin.")
-
-with st.expander("Technical details: Candidate data fields"):
-    st.markdown(
-        """
-        | Column | Description |
-        |--------|-------------|
-        | **compound_name** | Display name used throughout the workflow |
-        | **canonical_smiles** | Molecular structure used for all calculations |
-        | **pubchem_cid** | PubChem ID (empty when SMILES entered directly) |
-        | **status** | Ready = compound is ready for the next step |
-
-        **Note:** If the SMILES is invalid, descriptor calculation in Step 2 will fail.
-        """
-    )
+    frame = st.session_state["compound_df"]
+    summary, advance = st.columns([3, 2], vertical_alignment="center")
+    with summary:
+        st.subheader(f"Saved structures · {len(frame)}")
+        st.caption(st.session_state["input_manifest"]["source"])
+    if advance.button("Continue to AI screen →", type="primary", width="stretch", key="continue_1"):
+        st.switch_page("pages/2_ML_Prediction.py")
+    if frame["canonical_smiles"].duplicated().any():
+        st.info("Some candidates have identical structures. They remain separate records with distinct IDs.")
+    st.dataframe(frame[["compound_name", "status", "compound_id", "canonical_smiles"]], hide_index=True, width="stretch",
+        column_config={"compound_name": "Candidate", "status": "Validation", "compound_id": "Candidate ID", "canonical_smiles": "Canonical SMILES"})
+    row = candidate_selector(frame, key="candidate_input")
+    structure, details = st.columns([1, 2])
+    with structure:
+        render_molecule_2d(row["canonical_smiles"], caption=row["compound_name"], width=340, height=230)
+    with details:
+        st.markdown(f"**{row['molecular_formula']}** · {row['molecular_weight']:.2f} g/mol")
+        st.code(row["canonical_smiles"], language=None)
+        st.caption("Canonical isomeric SMILES; supplied stereochemistry, charges and fragments are retained.")
+        if row.get("structure_note"):
+            st.warning(row["structure_note"])
+    render_step_footer(1)

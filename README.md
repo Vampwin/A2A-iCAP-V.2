@@ -1,191 +1,232 @@
-# A₂A-iCAP
+﻿# Aâ‚‚A-iCAP Â· demonstration edition
 
-**An AI-Integrated Consensus Platform for Prioritising Natural Product-Like Adenosine A₂A Receptor Antagonist Candidates**
+![Aâ‚‚A-iCAP logo](assets/a2a_icap_logo.png)
 
-Submitted to the 2026 iBEC International Bioinformatics Engineering Competition
-· Team **iCAP** (`IBEC26-37`) · Track: AI-driven life science discoveries
+A local, five-step demonstration of evidence-aware compound screening for team
+**iCAP Â· IBEC26-37**. The application calculates molecular features, runs the
+bundled Random Forest, attaches structure-matched docking evidence, computes
+molecular-property filters, and exports an auditable evidence report.
 
----
+**This checkout is a demonstrable software workflow. The bundled legacy RF,
+descriptor-range check and local ranking rules have not been shown to reproduce
+the frozen KNIME research pipeline or its reported benchmark metrics.** Historical
+research findings belong to their own source datasets, protocol versions and
+presentation evidence. They are not regenerated merely by running this app.
 
-## What this is
+## Quick start
 
-Most virtual screening ranks compounds on a single score, and a single score is
-easy to fool. Docking finds geometrically plausible poses for molecules that
-never bind. A ligand-based model confidently scores molecules that lie far
-outside the chemistry it was trained on — which is exactly the situation when
-you point a model trained on synthetic xanthines at a natural product library.
+The complete reference walkthrough works offline after installation. It uses
+three public structures and archived **actual Vina calculations** with poses,
+logs and checksums. RF inference and molecular-property calculations run when
+you click their buttons. Docking replay is explicitly labelled as recorded.
 
-A₂A-iCAP requires **four independent lines of evidence to agree** before a
-compound is promoted, and exposes that reasoning in a web application rather
-than burying it in a notebook.
+**Tested environment:** CPython **3.12.16 on Linux**. The original repository's
+`runtime.txt` specifies Python 3.11; that hosted deployment declaration is retained.
+Use Python 3.12 and the pinned demonstration requirements for this edition.
+Windows launch scripts are supplied, but Windows live docking has not been tested.
 
-| Evidence stream | Method | Pass criterion |
+### Windows PowerShell
+
+```powershell
+py -3.12 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements-demo.txt
+.\.venv\Scripts\python.exe launch_demo.py
+```
+
+After setup, `start_demo.bat` selects `.venv\Scripts\python.exe`. An existing
+alternative interpreter can be selected with `--python` or the `A2A_PYTHON`
+environment variable. No activation step is required.
+
+### Linux or macOS
+
+```bash
+python3.12 -m venv .venv
+.venv/bin/python -m pip install -r requirements-demo.txt
+.venv/bin/python launch_demo.py
+```
+
+After setup, `./start_demo.sh` selects `.venv/bin/python`. macOS package installation
+and live docking have not been independently tested in this revision.
+
+The launcher checks dependencies, model artifacts, recorded data and the backend
+before opening **http://127.0.0.1:8501**. It enables local demonstration mode for
+that process only. No Supabase project, login, secrets file, external account or
+network lookup is needed. Press **Ctrl+C** to stop.
+
+The launcher and start scripts **do not install packages automatically**.
+`requirements.txt` remains the legacy hosted dependency file; use
+`requirements-demo.txt` for this tested local setup, rather than installing both
+into the same environment.
+
+```bash
+# Check the chosen environment without starting the web server.
+python launch_demo.py --python /path/to/venv/bin/python --check-only
+
+# Use a different local port; useful if another app is using 8501.
+python launch_demo.py --python /path/to/venv/bin/python --port 8502
+
+# Machine-readable diagnostic report.
+python scripts/demo_doctor.py --json
+```
+
+See the demo guide in the local release bundle for the exact rehearsal clicks, expected
+reference results, export contents and answers to likely judge questions.
+
+## What the five steps do
+
+| Step | Calculation or action | Evidence boundary |
 |---|---|---|
-| Structure-based | GNINA docking, CNN-rescored, on A₂A receptor `5IU4` | CNN pose ≥ 0.65 **and** affinity ≤ −7.4 kcal/mol |
-| Ligand-based | Random Forest on ChEMBL `CHEMBL251` Kᵢ data | predicted Active, confidence ≥ 0.70 |
-| Prediction reliability | Fingerprint applicability domain | inside the domain (`Domain ≤ APD`) |
-| Developability | RDKit properties, Lipinski-like + Veber-like | passes both filters |
+| 1 Â· Add candidates | Parse and canonicalize isomeric SMILES; assign unique IDs; retain charges, fragments and supplied stereo | Invalid rows are shown explicitly; no hidden structure replacement or pH-state enumeration |
+| 2 Â· AI target screen | Shipped sklearn RF; 1,024 RDKit path-fingerprint bits plus 72 descriptors, in stored order | RF class score is not a calibrated binding probability or proof of antagonism |
+| 3 Â· Docking evidence | Replay the bundled recorded Vina output, import GNINA/Vina CSV, run local Vina, or retain missing evidence | Vina never produces a synthetic GNINA CNN score; imported results must match both compound ID and structure |
+| 4 Â· Early developability | RDKit MW/cLogP/TPSA/HBD/HBA/rotatable bonds; explicit Lipinski and Veber filters | Property filters do not establish ADME, safety or brain exposure |
+| 5 Â· Evidence report | Transparent rules, within-method ranks, candidate reasons, CSV/JSON/ZIP export | Missing required evidence remains Untiered; Vina receives separate exploratory categories |
 
-All four → **Tier 1**. Reliability relaxed → **Tier 2**. Docking and
-developability only → **Tier 3** (exploratory).
+A changed candidate set clears dependent results. Changed ML cutoffs clear its
+scores and the combined report. Joins use unique compound IDs and molecular
+hashes, so repeated display names cannot cross-match different structures.
 
-## Results
+### Model and coverage contract
 
-Screening the MedChemExpress Natural Product-Like Library (719 compounds → 678
-prepared structures → 5,424 docked poses):
+The artifact is `RandomForestClassifier`, loaded with **scikit-learn 1.8.0**.
+Its current repository feature contract uses **RDKit path fingerprints** (1â€“7
+bonds, 1,024 bits), not the research Morgan representation. The app does not
+substitute fingerprint types or claim that the original KNIME weights have been
+recovered. Unknown features, invalid molecules and non-finite descriptors are
+rejected or made unavailable; they are never treated as valid all-zero chemistry.
 
-| Outcome | Count |
+The default RF score bands come from `models/threshold.json`: **Active â‰¥ 0.50**,
+**Possible 0.40â€“<0.50**, and **Inactive < 0.40**. These thresholds describe this
+artifact and differ from other research configurations. Their validity for
+prospective use is not established here.
+
+The supplied reference stores 72 descriptor minimum/maximum intervals. With
+**all 72 values available**, the app labels the fraction inside those intervals:
+**high â‰¥90%**, **partial 75â€“<90%**, **low <75%**. Missing reference values make
+coverage unavailable. This is a univariate range heuristic; it cannot measure
+fingerprint similarity, calibration or model uncertainty.
+
+### Local demonstration categories
+
+These rules are implemented in [`utils/workflow.py`](utils/workflow.py) and
+written into every run manifest. They replace the former compensating weighted
+score; strong values in other columns cannot conceal missing evidence.
+
+| Evidence method | Category | Exact local rule |
+|---|---|---|
+| GNINA import | Demo Tier 1 | Active RF band + high descriptor coverage + GNINA gate + property filters |
+| GNINA import | Demo Tier 2 | Active/Possible RF band + GNINA gate + property filters; Tier 1 not met |
+| GNINA import | Demo Tier 3 | Other candidates with all required evidence present |
+| Vina | Exploratory priority | Active RF band + high descriptor coverage + Vina gate + property filters |
+| Vina | Exploratory review | Other candidates with complete Vina evidence |
+| Any method | Untiered | Missing/invalid RF, descriptor coverage, docking or required properties |
+
+The **GNINA local gate** uses the same selected pose's CNNscore â‰¥0.65 and
+minimized affinity â‰¤âˆ’7.4 kcal/mol. The **Vina exploratory gate** is affinity
+â‰¤âˆ’7.5 kcal/mol. Multiple GNINA poses are selected by highest CNNscore, then
+lowest affinity; Vina selects lowest affinity. Values from different poses are
+never combined to pass a gate. These are review heuristics, not the published C6
+tiers. Methods are not placed into a shared cross-engine ranking.
+
+The property filter permits at most one Lipinski violation among MWâ‰¤500,
+cLogPâ‰¤5, HBDâ‰¤5 and HBAâ‰¤10, and also requires rotatable bondsâ‰¤10 and TPSAâ‰¤140 Ã…Â².
+CNS MPO is optional and descriptive: its six desirability curves use RDKit
+cLogP/MW/TPSA/HBD plus explicitly supplied `logd7_4` and most-basic `pka`.
+Supply each value and its source in Step 4 or upload them by CSV. Missing inputs or sources remain **Not computed**, and the score is not a BBB probability
+or a local category gate. Curve reference: [Wager et al., 2010, DOI
+10.1021/cn100008c](https://doi.org/10.1021/cn100008c). Different property-estimation
+tools can yield different scores.
+
+## Recorded demonstration and optional live docking
+
+The bundled public structures are caffeine, adenosine and istradefylline, with
+[PubChem source identifiers](data/demo_compounds_sources.json). They are a small
+software walkthrough set, not a validation set or prospective discovery result.
+
+The recorded replay uses Vina 1.2.7, Meeko 0.9.0, the bundled 5IU4-derived receptor,
+a 22.5 Ã… grid, exhaustiveness 4, three poses, CPU 2 and fixed seed 20261219. Its
+ligand preparation preserves supplied states; it does not enumerate pH states.
+The archive retains real outputs and provenance in
+[`data/demo_vina_manifest.json`](data/demo_vina_manifest.json).
+
+**The receptor/grid is exploratory.** This demonstration does not repeat the
+research redocking qualification, enrichment benchmark or receptor-selection
+QC. Recorded affinities are computational outputs, not experimental affinity
+measurements. They carry no GNINA CNN evidence.
+
+For optional live Python Vina on a supported machine:
+
+```bash
+python -m pip install -r requirements-docking.txt
+python scripts/demo_doctor.py --require-docking
+```
+
+Run these commands using the same virtual-environment interpreter as the app.
+The normal presentation walkthrough needs none of these optional packages.
+Python Vina/Meeko is preferred; a separately installed Vina/Open Babel CLI is
+also supported by the runner. Live calls have bounded timeouts, isolated run
+directories, verified score/pose consistency and recorded seeds/hashes. Failed
+preparation, timeout or non-finite output produces missing evidence.
+
+## Input and export formats
+
+A candidate CSV requires a name column and a SMILES column. Optional unique
+`compound_id` values can link external evidence. Optional `logd7_4`, `pka` and
+`cns_input_source` record the inputs used for CNS MPO. Use `logd7_4_source` and `pka_source` for separate citations. A score requires both values and sources. Step 4 edits apply to the session and export to the property table. The illustrative example is isolated from reports. The UI supports up to
+5,000 rows and 10 MB per interactive upload.
+
+A docking CSV requires `compound_id` and either `canonical_smiles` or
+`structure_sha256`. GNINA accepts `CNNscore`, `minimizedAffinity`, optional
+`CNNaffinity` and `pose_id`; Vina accepts `vina_affinity_kcal_mol`. Step 3 supplies
+an import template matched to the current structures. Names alone are rejected.
+
+The final evidence ZIP contains candidate inputs, model scores, docking results,
+properties, the report, a manifest and explanatory README. The manifest records
+artifact hashes, exact software versions, cutoffs, structure handling, evidence
+sources and rule definitions. It distinguishes replay, imported evidence and
+newly calculated results.
+
+## Verification and development
+
+```bash
+python -m pip install -r requirements-dev.txt
+python -m pytest -q
+python scripts/demo_doctor.py
+```
+
+Tests exercise feature identity, model input width, invalid chemistry, partial
+reference data, stale structure matches, unique joins, missing docking, CNS
+input boundaries, UI state invalidation, offline exports, preparation failure,
+non-finite scores, stale output files and worker/descendant timeouts. Process
+fixtures in unit tests are isolated from the archived physical Vina calculations.
+
+The original `verify_consensus.py`, `verify_featurisation.py` and
+`validation_controls.py` scripts remain for historical source-data analysis.
+They require the corresponding workbooks/training tables, which are not bundled.
+Their presence does not reproduce reported research numbers or verify this
+artifact's parity with those results.
+
+## Files and provenance
+
+| Location | Purpose |
 |---|---|
-| Passed docking criteria | 231 / 678 |
-| **Tier 1 — strict consensus** | **35** |
-| Tier 2 — relaxed applicability domain | 21 |
-| Tier 3 — docking + developability | 129 |
-| Combined prioritised set | 185 |
+| `app.py`, `pages/` | Streamlit navigation and five-step interface |
+| `utils/workflow.py` | Evidence validation, live RF/properties, local rules and manifest |
+| `utils/ml_features.py`, `utils/ad_assessment.py` | Fixed feature contract and descriptor-range coverage |
+| `utils/vina_runner.py`, `utils/vina_worker.py` | Optional bounded Vina execution |
+| `utils/demo_session.py` | Input validation, local session and invalidation boundaries |
+| `models/` | Legacy artifacts and checksums; no original frozen KNIME weights |
+| `data/demo_*` | Public structures, actual recorded outputs and provenance |
+| `assets/` | Original repository logos and locally bundled viewer asset |
+| `launch_demo.py`, `start_demo.*` | Explicit local-mode launch, without silent installation |
+| `scripts/demo_doctor.py` | Readiness and integrity checks |
 
-Classifier on the **held-out, scaffold-aware external test set** (n = 939):
-balanced accuracy **0.893**, ROC-AUC **0.953**, MCC **0.784**, F1 **0.900**.
+Project source retains its existing [LICENSE](LICENSE). Original asset ownership
+and third-party notices remain with their sources. Commercial screening-library
+structures and private research workbooks are not added to this demonstration.
+The locally bundled 3D viewer includes its [third-party notice](assets/vendor/3Dmol-LICENSE.txt).
 
-Docking protocol validated by redocking the co-crystallised antagonist ZMA: the
-22.5 Å box reproduced the crystallographic pose at **RMSD 1.08 Å**, while the
-15 Å box (3.18 Å) and 30 Å box (2.86 Å) both failed the 2 Å criterion — note
-that the 15 Å box scored *highest* by CNN, which is why RMSD rather than CNN
-score decided the protocol.
-
-**Controls.** Over 30 Y-randomisation trials, shuffled-label models sit at
-chance (BA 0.495 ± 0.026) while the real model reaches 0.918 on the same
-features — a margin of +0.360 BA over the best shuffled trial. Against
-informative baselines on the identical split, the Random Forest leads the
-strongest simple model (Bernoulli naive Bayes, BA 0.837) by 0.081 BA.
-
-Every number above is regenerated from raw data by the scripts below.
-
-## Reproducing the reported numbers
-
-```bash
-pip install openpyxl scikit-learn numpy
-
-# Consensus tiers, docking counts, developability counts, external test metrics
-python scripts/verify_consensus.py --data-root "<Poster Preparation Material>"
-
-# Y-randomisation (30 trials) and the baseline model comparison
-python scripts/validation_controls.py --data-root "<ML-Classification folder>" --trials 30
-
-# Does the app's featurisation reproduce the published screening run?
-python scripts/verify_featurisation.py --published "<ML_Classification_Prediction_Results.xlsx>"
-```
-
-`verify_consensus.py` reads only primary sources and deliberately **re-derives
-the best pose per ligand from all 5,424 poses** instead of trusting the
-pre-computed `BestPose` sheet. Current status: 0 mismatches across 678 ligands.
-
-The source workbooks are not redistributed here — see
-[Data and licensing](#data-and-licensing).
-
-## Running the application
-
-Deployed on Streamlit Cloud. To run locally:
-
-```bash
-pip install -r requirements.txt
-streamlit run app.py
-```
-
-Docking additionally needs AutoDock Vina and Open Babel on `PATH`
-(`packages.txt` installs them on Streamlit Cloud; on Windows the runner falls
-back to WSL). ML prediction and developability work without them.
-
-> **scikit-learn is pinned to 1.8.0 on purpose.** `models/final_model.pkl` was
-> serialised with that version. An unpinned install silently unpickles the model
-> under an unsupported version and keeps serving predictions, so the pin is a
-> correctness requirement, not housekeeping.
-
-## Layout
-
-```text
-app.py                     entry point and navigation
-pages/                     five-step workflow, account settings
-utils/
-  ml_features.py           SMILES → 72 descriptors + 1024 path-fingerprint bits
-  ad_assessment.py         applicability-domain scoring
-  vina_runner.py           docking orchestration (native or WSL)
-  activity_screening.py    activity bands
-  consensus_presentation.py plain-language result mapping
-models/                    trained model, feature list, AD reference, thresholds
-data/                      prepared 5IU4 receptor and docking box configuration
-scripts/                   verification and control experiments
-tests/                     31 automated tests
-```
-
-## Development
-
-```bash
-pytest          # 31 tests
-```
-
-Tests cover consensus rules and their boundary conditions, featurisation
-identity, descriptor sanity, feature-matrix alignment, invalid-input handling
-and the model-input contract.
-
-**Why the featurisation is tested by identity.** 1,024 of the model's 1,096
-features are fingerprint bits, so the featurisation code and the trained model
-form a contract. When it was broken — a Morgan fingerprint where the model
-expected an RDKit path fingerprint — the application kept returning confident,
-plausible-looking predictions while agreeing with the published screening run on
-only 28% of compounds. Restoring the correct fingerprint raised that to 72%.
-`tests/test_ml_features.py` now asserts the bits are the path fingerprint and
-are *not* Morgan bits.
-
-## Known limitations
-
-1. **The deployed app does not reproduce the published protocol exactly.** It
-   uses AutoDock Vina rather than GNINA and so cannot compute a CNN pose score;
-   its applicability domain is a descriptor bounding-box check rather than the
-   fingerprint-similarity method used for the published results; and its
-   consensus page ranks by a weighted score rather than the published rule set.
-   Tiers shown in the app are indicative and are **not** the published tiers.
-2. **The deployed model is a scikit-learn re-export**, not a byte-exact copy of
-   the KNIME Random Forest. Given KNIME's own feature values it agrees with the
-   original on 95.1% of the held-out test set.
-3. **No experimental validation.** Every output is a computational
-   prioritisation hypothesis. Tier 1 compounds require radioligand binding and
-   functional cAMP-based antagonism assays before being called antagonists.
-4. **No retrospective enrichment benchmark.** Redocking validates the binding
-   site definition, not the ability of the scoring function to rank actives
-   above inactives. This is the most valuable addition still outstanding.
-5. **Ambiguous-potency compounds (5 < pKᵢ < 6) were excluded** from training and
-   evaluation, so the reported metrics do not describe the borderline region.
-6. Rigid receptor, no explicit structural waters, single unionised protomer per
-   ligand.
-
-## Data and licensing
-
-| Resource | Use | Terms |
-|---|---|---|
-| ChEMBL (`CHEMBL251`) | Training data — A₂A Kᵢ values | CC BY-SA 3.0 |
-| PDB `5IU4` | Receptor structure (ZMA-bound A₂A) | Unrestricted |
-| MCE Natural Product-Like Library | Screening library | **Commercial — not redistributed** |
-| RDKit | Descriptors, fingerprints, depiction | BSD-3-Clause |
-| GNINA | CNN-rescored docking (published results) | Apache-2.0 |
-| AutoDock Vina | Docking in the application | Apache-2.0 |
-| Open Babel | Format conversion | GPL-2.0 |
-| KNIME | Model development workflow | GPL-3.0 |
-
-Project code is MIT (see `LICENSE`). The curated ChEMBL training table and the
-model derived from it inherit **CC BY-SA 3.0**. The MCE library is a commercial
-catalogue: computed results keyed to catalogue identifiers are ours and are
-shared, but the library structures are not redistributed — obtain them from the
-vendor to repeat the screen. Open Babel is GPL-2.0 and is invoked as a separate
-process rather than linked, so its copyleft does not extend to this source; any
-container distributing the binary carries the corresponding notice.
-
-## Scientific disclaimer
-
-This is a research prioritisation tool, not a clinical decision aid. Predicted
-activity, docking affinity, applicability domain and consensus tier are
-computational evidence, not experimental confirmation.
-
-## Acknowledgements
-
-Faculty of Pharmaceutical Sciences and the Center of Excellence in Natural
-Products for Ageing and Chronic Diseases, Chulalongkorn University. The authors
-thank AI Longevity Co., Ltd. for support.
+Local mode is intended for a rehearsal on the presenter's machine. The launcher
+binds to loopback. Without explicit local-mode configuration, the existing
+account boundary remains; this revision does not provision an account backend
+or deploy the application publicly.

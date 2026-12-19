@@ -15,15 +15,20 @@ def classify_activity_signal(
     possible_threshold: float = 0.40,
 ) -> str:
     """Classify a model score without treating borderline evidence as inactivity."""
-    if possible_threshold > promising_threshold:
-        raise ValueError("possible_threshold must not exceed promising_threshold")
+    try:
+        promising_threshold, possible_threshold = float(promising_threshold), float(possible_threshold)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("Activity thresholds must be finite values between 0 and 1.") from exc
+    if not (math.isfinite(promising_threshold) and math.isfinite(possible_threshold)
+            and 0 <= possible_threshold <= promising_threshold <= 1):
+        raise ValueError("Require 0 <= possible_threshold <= promising_threshold <= 1.")
 
     try:
         value = float(probability)
     except (TypeError, ValueError):
         return UNAVAILABLE_LABEL
 
-    if not math.isfinite(value):
+    if not math.isfinite(value) or not 0 <= value <= 1:
         return UNAVAILABLE_LABEL
     if value >= promising_threshold:
         return PROMISING_LABEL

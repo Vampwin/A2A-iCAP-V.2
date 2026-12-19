@@ -1,228 +1,100 @@
-import streamlit as st
+"""Transparent molecular-property filters with explicit CNS input requirements."""
 import pandas as pd
-import numpy as np
-import plotly.graph_objects as go
+import streamlit as st
 
-from rdkit import Chem
-from rdkit.Chem import Descriptors, Crippen, rdMolDescriptors, Lipinski
-
+from utils.demo_session import candidate_selector, csv_bytes, render_step_footer, require_compounds, save_result
 from utils.molecule_drawer import render_molecule_2d
-from utils.ui_style import apply_poster_style, render_glossary_sidebar
-from utils.auth import require_login, render_sidebar_user
-from utils.wizard import render_wizard_sidebar
+from utils.ui_style import render_workflow_page, render_badge_row, status_badge, summary_tiles
+from utils.workflow import calculate_developability
 
+from utils.cns_panel import input_form, practice_example, show_breakdown
 
-sb = require_login()
-apply_poster_style()
-render_sidebar_user(sb)
-render_wizard_sidebar(current_step=4)
-render_glossary_sidebar()
-
-
-st.title("📊 Step 4: Check early developability")
-st.caption("Basic molecular properties can flag candidates that may be harder to develop before costly testing begins.")
-
-# --------------- Guard ---------------
-
-if "compound_df" not in st.session_state:
-    st.warning("⬅️ No compounds loaded — please complete **Step 1: Compound Input** first.")
+render_workflow_page(4, "Early developability", "Check the Lipinski and Veber filters and inspect the six CNS MPO contributions.")
+mode = st.radio("Property workspace", ["Candidate properties", "Illustrative CNS MPO example"], horizontal=True, label_visibility="collapsed", key="property_mode")
+if mode == "Illustrative CNS MPO example":
+    practice_example()
     st.stop()
 
-compound_df = st.session_state["compound_df"].copy()
-if "compound_name" not in compound_df.columns:
-    compound_df["compound_name"] = compound_df["input_value"].astype(str)
-
-# --------------- Action box ---------------
-
-st.markdown(
-    """
-    <div class="poster-box" style="border-left-color:#3A7D44; background:#F0FFF4;">
-    <b>Decision question:</b> Do any basic molecular properties create an obvious early development concern?<br><br>
-    Results are calculated automatically. Select a candidate, review the headline profile,
-    then continue to Step 5 to combine all screening signals.
-    </div>
-    """,
-    unsafe_allow_html=True,
-)
-
-# --------------- RDKit functions ---------------
-
-def calculate_rdkit_properties(smiles):
-    mol = Chem.MolFromSmiles(str(smiles))
-    if mol is None:
-        return None
-    return {
-        "MW": Descriptors.MolWt(mol),
-        "LogP": Crippen.MolLogP(mol),
-        "TPSA": rdMolDescriptors.CalcTPSA(mol),
-        "HBD": Lipinski.NumHDonors(mol),
-        "HBA": Lipinski.NumHAcceptors(mol),
-        "Rotatable Bonds": Lipinski.NumRotatableBonds(mol),
-    }
+compounds = require_compounds()
 
 
-def normalize_property(value, preferred_min, preferred_max, absolute_min, absolute_max):
-    if value is None:
-        return 0.0
-    value = float(value)
-    if preferred_min <= value <= preferred_max:
-        return 1.0
-    if value < preferred_min:
-        return 0.0 if value <= absolute_min else round((value - absolute_min) / (preferred_min - absolute_min), 3)
-    return 0.0 if value >= absolute_max else round((absolute_max - value) / (absolute_max - preferred_max), 3)
+def compute_properties(edits):
+    inputs = compounds.copy()
+    for cid, properties in edits.items():
+        mask = inputs["compound_id"].astype(str).eq(cid)
+        for field, value in properties.items():
+            if field not in inputs:
+                if field.endswith("_source") and "cns_input_source" in inputs:
+                    inputs[field] = inputs["cns_input_source"]
+                else:
+                    inputs[field] = None
+            inputs[field] = inputs[field].astype(object)
+            inputs.loc[mask, field] = value
+    result = calculate_developability(inputs)
+    save_result("developability", result, {"origin": "Computed in this session",
+        "method": "RDKit molecular descriptors; Lipinski and Veber rules",
+        "cns_mpo_edits": edits})
+    st.session_state["mpo_entries"] = edits
+    st.rerun()
 
 
-def normalize_rdkit_properties(props):
-    return {
-        "MW": normalize_property(props["MW"], 200, 500, 100, 700),
-        "LogP": normalize_property(props["LogP"], 1, 5, -1, 7),
-        "TPSA": normalize_property(props["TPSA"], 20, 120, 0, 160),
-        "HBD": normalize_property(props["HBD"], 0, 5, 0, 8),
-        "HBA": normalize_property(props["HBA"], 1, 10, 0, 14),
-        "Rotatable Bonds": normalize_property(props["Rotatable Bonds"], 0, 8, 0, 12),
-    }
+if "druglikeness_df" not in st.session_state:
+    st.write(f"**{len(compounds)} structures** · Local calculation of molecular weight, lipophilicity, polar surface area, hydrogen bonding and rotatable bonds.")
+    st.caption("Optional CNS MPO requires supplied logD at pH 7.4 and basic pKa. Missing inputs remain blank.")
+if st.button("Calculate molecular properties", type="secondary" if "druglikeness_df" in st.session_state else "primary", key="run_properties"):
+    try:
+        compute_properties(st.session_state.get("mpo_entries", {}))
+    except (ValueError, RuntimeError) as exc:
+        st.error(f"Molecular properties could not be calculated: {exc}")
 
-
-def assign_drug_likeness(mean_score, min_score):
-    if mean_score >= 0.80 and min_score >= 0.40:
-        return "Favorable"
-    elif mean_score >= 0.60:
-        return "Borderline"
+if "druglikeness_df" in st.session_state:
+    result = st.session_state["druglikeness_df"]
+    summary, advance = st.columns([3, 2], vertical_alignment="center")
+    with summary:
+        st.subheader("Property filters")
+        st.caption(st.session_state["developability_manifest"]["origin"] + " · RDKit")
+    if advance.button("Continue to report →", type="primary", width="stretch", key="continue_4"):
+        st.switch_page("pages/5_Consensus_Ranking.py")
+    summary_tiles([
+        ("Pass both filters", int(result["developability_status"].eq("Pass").sum()), "Lipinski and Veber"),
+        ("Needs review", int(result["developability_status"].eq("Review").sum()), "one or more filters"),
+        ("CNS MPO available", f'{int(result["cns_mpo"].notna().sum())} of {len(result)}', "needs logD and pKa with sources"),
+    ])
+    columns = ["compound_name", "developability_status", "mw", "logp", "tpsa", "cns_mpo", "compound_id"]
+    st.dataframe(result[columns], hide_index=True, width="stretch",
+        column_config={"compound_name": "Candidate", "compound_id": "Candidate ID", "developability_status": "Filters",
+                       "cns_mpo": st.column_config.NumberColumn("CNS MPO", format="%.2f"),
+                       "mw": st.column_config.NumberColumn("MW · g/mol", format="%.2f"),
+                       "logp": st.column_config.NumberColumn("cLogP", format="%.2f"),
+                       "tpsa": st.column_config.NumberColumn("TPSA · Å²", format="%.2f")})
+    row = candidate_selector(result, key="mpo_subject")
+    changes = input_form(row)
+    if changes is not None:
+        compute_properties({**st.session_state.get("mpo_entries", {}), row["compound_id"]: changes})
+    if pd.isna(row["cns_mpo"]):
+        st.info("No saved score yet. Both values and their sources are required along with the four RDKit descriptors.")
     else:
-        return "Concern"
+        summary_tiles([("Saved CNS MPO", f"{row['cns_mpo']:.2f} / 6", "six contributions, 0 to 6")])
+    show_breakdown(row)
+    picture, profile = st.columns([1, 2])
+    with picture:
+        render_molecule_2d(row["canonical_smiles"], caption=row["compound_name"], width=340, height=250)
+    with profile:
+        def filter_label(value):
+            if pd.isna(value):
+                return "Unavailable"
+            return "Pass" if value else "Review"
 
-
-# --------------- Calculate ---------------
-
-drug_rows = []
-for _, row in compound_df.iterrows():
-    smiles = row["canonical_smiles"]
-    compound_name = row["compound_name"]
-    props = calculate_rdkit_properties(smiles)
-
-    if props is None:
-        drug_rows.append({
-            "compound_name": compound_name, "canonical_smiles": smiles,
-            "MW": np.nan, "LogP": np.nan, "TPSA": np.nan,
-            "HBD": np.nan, "HBA": np.nan, "Rotatable Bonds": np.nan,
-            "drug_likeness_score": 0.0, "minimum_property_score": 0.0,
-            "drug_likeness": "Invalid SMILES",
-        })
-    else:
-        norm_props = normalize_rdkit_properties(props)
-        scores = list(norm_props.values())
-        mean_score = round(np.mean(scores), 3)
-        min_score = round(np.min(scores), 3)
-        drug_rows.append({
-            "compound_name": compound_name, "canonical_smiles": smiles,
-            "MW": round(props["MW"], 2), "LogP": round(props["LogP"], 2),
-            "TPSA": round(props["TPSA"], 2), "HBD": props["HBD"],
-            "HBA": props["HBA"], "Rotatable Bonds": props["Rotatable Bonds"],
-            "MW_score": norm_props["MW"], "LogP_score": norm_props["LogP"],
-            "TPSA_score": norm_props["TPSA"], "HBD_score": norm_props["HBD"],
-            "HBA_score": norm_props["HBA"], "Rotatable_Bonds_score": norm_props["Rotatable Bonds"],
-            "drug_likeness_score": mean_score, "minimum_property_score": min_score,
-            "drug_likeness": assign_drug_likeness(mean_score, min_score),
-        })
-
-druglikeness_df = pd.DataFrame(drug_rows)
-st.session_state["druglikeness_df"] = druglikeness_df
-
-# --------------- Select compound ---------------
-
-compound_list = druglikeness_df["compound_name"].astype(str).tolist()
-selected_compound = st.selectbox("Select candidate", compound_list)
-selected_row = druglikeness_df[druglikeness_df["compound_name"].astype(str) == selected_compound].iloc[0]
-
-# --------------- Result card ---------------
-
-dl = selected_row["drug_likeness"]
-if dl == "Favorable":
-    st.success(f"🟢 Early developability: **{dl}** — no major concern in this basic property screen.")
-elif dl == "Borderline":
-    st.warning(f"🟡 Early developability: **{dl}** — one or more properties deserve scientific review.")
-elif dl == "Concern":
-    st.error(f"🔴 Early developability: **{dl}** — the current structure may need optimization.")
+        render_badge_row([
+            status_badge("Lipinski", filter_label(row["lipinski_pass"]), "info"),
+            status_badge("Veber", filter_label(row["veber_pass"]), "info"),
+        ])
+        if row["developability_status"] != "Unavailable":
+            st.caption(f"Hydrogen bond donors {row['hbd']:.0f} · Acceptors {row['hba']:.0f} · Rotatable bonds {row['rotatable_bonds']:.0f}")
+    with st.expander("Filter definitions and complete output"):
+        st.markdown("**Lipinski:** no more than one violation among MW ≤ 500, calculated LogP ≤ 5, HBD ≤ 5 and HBA ≤ 10.\n\n**Veber:** rotatable bonds ≤ 10 and TPSA ≤ 140 Å².\n\n**CNS MPO:** optional six-component desirability score; it is not a BBB permeability measurement.")
+        st.dataframe(result, hide_index=True, width="stretch")
+    st.download_button("Download molecular properties CSV", csv_bytes(result), "a2a_molecular_properties.csv", "text/csv")
+    render_step_footer(4)
 else:
-    st.error(f"❌ {dl}")
-
-m1, m2 = st.columns(2)
-m1.metric("Overall property fit", selected_row["drug_likeness_score"],
-           help="Average of six early property checks, from 0 to 1. Higher indicates fewer basic developability flags.")
-m2.metric("Weakest property", selected_row["minimum_property_score"],
-           help="The lowest individual score. It highlights a specific issue that may be hidden by a good average.")
-
-# --------------- Radar plot ---------------
-
-properties = ["MW", "LogP", "TPSA", "HBD", "HBA", "Rotatable Bonds"]
-plain_property_labels = ["Molecule size", "Fat/water balance", "Surface polarity",
-                         "H-bond donors", "H-bond acceptors", "Flexibility"]
-candidate_scores = [
-    selected_row["MW_score"], selected_row["LogP_score"], selected_row["TPSA_score"],
-    selected_row["HBD_score"], selected_row["HBA_score"], selected_row["Rotatable_Bonds_score"],
-]
-
-fig = go.Figure()
-fig.add_trace(go.Scatterpolar(r=candidate_scores, theta=plain_property_labels, fill="toself", name=selected_compound))
-fig.add_trace(go.Scatterpolar(r=[1, 1, 1, 1, 1, 1], theta=plain_property_labels, fill="toself", name="Preferred range",
-                               line=dict(dash="dot", color="gray")))
-fig.update_layout(
-    polar=dict(radialaxis=dict(visible=True, range=[0, 1])),
-    showlegend=True, height=460,
-    margin=dict(l=40, r=40, t=40, b=40),
-)
-
-col_struct, col_radar, col_table = st.columns([0.7, 1.2, 0.9])
-
-with col_struct:
-    st.markdown("**2D Structure**")
-    render_molecule_2d(selected_row["canonical_smiles"], caption=selected_compound, width=330, height=250)
-
-with col_radar:
-    st.plotly_chart(fig, use_container_width=True)
-
-PROPERTY_MEANINGS = {
-    "MW": "Molecule size; very large molecules can be harder to absorb",
-    "LogP": "Fat/water balance; an early indicator related to absorption",
-    "TPSA": "Surface polarity; affects movement across cell membranes",
-    "HBD": "Groups that donate hydrogen bonds; affects solubility and interactions",
-    "HBA": "Groups that accept hydrogen bonds; affects solubility and interactions",
-    "Rotatable Bonds": "Molecular flexibility; too much flexibility can complicate development",
-}
-
-with col_table:
-    st.markdown("**Property values**")
-    raw_table = pd.DataFrame({
-        "Property": properties,
-        "Meaning": [PROPERTY_MEANINGS[p] for p in properties],
-        "Value": [selected_row["MW"], selected_row["LogP"], selected_row["TPSA"],
-                  selected_row["HBD"], selected_row["HBA"], selected_row["Rotatable Bonds"]],
-        "Score": candidate_scores,
-    })
-    st.dataframe(raw_table, use_container_width=True, hide_index=True)
-
-# --------------- All compounds summary ---------------
-
-with st.expander("Compare all candidates"):
-    summary_cols = ["compound_name", "MW", "LogP", "TPSA", "HBD", "HBA",
-                    "Rotatable Bonds", "drug_likeness_score", "drug_likeness"]
-    st.dataframe(druglikeness_df[[c for c in summary_cols if c in druglikeness_df.columns]],
-                 use_container_width=True)
-
-with st.expander("How to read the early-developability result"):
-    st.markdown(
-        """
-        Each radar axis shows how closely one basic property falls within the preferred screening range.
-        A value closer to **1** means fewer concerns on that property.
-
-        | Level | Condition | Meaning |
-        |-------|-----------|---------|
-        | **Favorable** | mean ≥ 0.80 and min ≥ 0.40 | No major concern in this basic screen |
-        | **Borderline** | mean ≥ 0.60 | Some properties deserve review |
-        | **Concern** | mean < 0.60 | Current structure may need optimization |
-
-        > This screen does not assess safety, efficacy, metabolism, formulation, or clinical success.
-
-        **Technical preferred ranges:** MW 200–500 Da · LogP 1–5 · TPSA 20–120 Å² · HBD ≤ 5 · HBA ≤ 10 · Rotatable Bonds ≤ 8
-        """
-    )
+    st.caption("Run the calculation to populate the property evidence used in Step 5.")

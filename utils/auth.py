@@ -1,16 +1,22 @@
 import html
 import streamlit as st
 from supabase import create_client, Client
+from supabase_auth.errors import AuthRetryableError
+from httpx import TransportError
+from utils.demo_session import is_demo_mode, reset_workspace
 
 ROLE_OPTIONS = ["Academic / Research", "Student", "Industry", "Other"]
 
 
-@st.cache_resource
 def _get_supabase() -> Client:
-    return create_client(
-        st.secrets["supabase"]["url"],
-        st.secrets["supabase"]["key"],
-    )
+    # Supabase auth mutates the client's current access/refresh tokens. A global
+    # cache could share those tokens between unrelated Streamlit sessions.
+    if "_sb_client" not in st.session_state:
+        st.session_state["_sb_client"] = create_client(
+            st.secrets["supabase"]["url"],
+            st.secrets["supabase"]["key"],
+        )
+    return st.session_state["_sb_client"]
 
 
 def require_login():
@@ -19,7 +25,15 @@ def require_login():
     Handles email verification callbacks, checks session, shows auth page if needed.
     Returns the authenticated Supabase client.
     """
-    sb = _get_supabase()
+    if is_demo_mode():
+        return None
+    try:
+        sb = _get_supabase()
+    except Exception:
+        st.error("Account access is not configured on this server.")
+        st.info("For a local demonstration, use the supplied demo launcher. Hosted account access requires the server's Supabase configuration.")
+        st.page_link("pages/0_Home.py", label="Back to public overview")
+        st.stop()
     _handle_email_callback(sb)
     if _is_authenticated(sb):
         return sb
@@ -35,6 +49,8 @@ def get_auth_state():
     opening a Supabase connection. A client is created only when a saved
     session or an email-verification callback needs to be handled.
     """
+    if is_demo_mode():
+        return None, True
     has_saved_session = "sb_access_token" in st.session_state
     has_email_callback = "token_hash" in st.query_params and "type" in st.query_params
     if not has_saved_session and not has_email_callback:
@@ -77,22 +93,22 @@ def _is_authenticated(sb: Client) -> bool:
     if "sb_access_token" not in st.session_state:
         return False
     try:
-        sb.auth.set_session(
+        response = sb.auth.set_session(
             st.session_state["sb_access_token"],
             st.session_state["sb_refresh_token"],
         )
-        user = sb.auth.get_user()
-        if user is None or user.user is None:
-            return False
-        st.session_state["sb_user_email"] = user.user.email
-        st.session_state["sb_user_metadata"] = user.user.user_metadata or {}
-        return True
+        # set_session validates the user and can rotate both tokens.
+        if response.session and response.session.user:
+            _store_session(response.session)
+            return True
+    except (AuthRetryableError, TransportError):
+        st.error("Unable to verify your session. Refresh to retry. Your workspace is still here.")
+        st.stop()
     except Exception:
-        st.session_state.pop("sb_access_token", None)
-        st.session_state.pop("sb_refresh_token", None)
-        st.session_state.pop("sb_user_email", None)
-        st.session_state.pop("sb_user_metadata", None)
-        return False
+        pass
+    # Don't leave a previous user's inputs behind for the next login.
+    st.session_state.clear()
+    return False
 
 
 def _store_session(session):
@@ -151,7 +167,7 @@ def _hide_sidebar_nav():
 
 
 def _show_auth_page(sb: Client):
-    st.page_link("pages/0_Home.py", label="Back to public overview", icon="🏠")
+    st.page_link("pages/0_Home.py", label="Back to public overview", icon=":material/home:")
     st.markdown(
         """
         <div style="max-width:620px; margin:1.1rem auto 1.25rem auto; text-align:center;">
@@ -179,7 +195,7 @@ def _show_auth_page(sb: Client):
         unsafe_allow_html=True,
     )
 
-    tab_signin, tab_signup = st.tabs(["Sign In", "Create Account"])
+    tab_signin, tab_signup = st.tabs(["Sign in", "Create account"])
 
     # ---- Sign In ----
     with tab_signin:
@@ -187,7 +203,7 @@ def _show_auth_page(sb: Client):
         with st.form("signin_form"):
             email = st.text_input("Email address", placeholder="you@example.com")
             password = st.text_input("Password", type="password")
-            submitted = st.form_submit_button("Sign In", use_container_width=True)
+            submitted = st.form_submit_button("Sign in", type="primary", width="stretch")
 
         if submitted:
             if not email or not password:
@@ -218,7 +234,7 @@ def _show_auth_page(sb: Client):
             new_role = st.selectbox("Role", ROLE_OPTIONS, key="su_role")
             new_pass = st.text_input("Password (min. 6 characters)", type="password", key="su_pass")
             confirm_pass = st.text_input("Confirm password", type="password", key="su_confirm")
-            submitted_su = st.form_submit_button("Create Account", use_container_width=True)
+            submitted_su = st.form_submit_button("Create account", type="primary", width="stretch")
 
         if submitted_su:
             if not new_name or not new_email or not new_affiliation or not new_pass:
@@ -254,6 +270,16 @@ def _show_auth_page(sb: Client):
 
 def render_sidebar_user(sb: Client):
     """Render signed-in user info and Sign Out button in the sidebar."""
+    if is_demo_mode():
+        with st.sidebar:
+            st.caption("Local demo · Session only")
+            if "compound_df" in st.session_state:
+                with st.popover("Reset workspace", width="stretch"):
+                    st.write("Clear the candidates and results in this session? Download any reports you need first.")
+                    if st.button("Clear workspace", key="reset_workspace"):
+                        reset_workspace()
+                        st.rerun()
+        return
     email = st.session_state.get("sb_user_email", "")
     metadata = st.session_state.get("sb_user_metadata", {}) or {}
     name = metadata.get("full_name", "")
@@ -269,7 +295,7 @@ def render_sidebar_user(sb: Client):
             """,
             unsafe_allow_html=True,
         )
-        if st.button("Sign Out", use_container_width=True):
+        if st.button("Sign out", width="stretch"):
             try:
                 sb.auth.sign_out()
             except Exception:

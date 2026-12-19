@@ -1,5 +1,6 @@
 """Regression tests for the 2D molecule renderer."""
 
+import os
 import sys
 import types
 import unittest
@@ -30,6 +31,13 @@ CURCUMIN_ISOMERIC_SMILES = (
 
 
 class MoleculeDrawerTests(unittest.TestCase):
+    def test_demo_renderer_failure_does_not_send_structures_online(self):
+        with patch.dict(os.environ, {"A2A_DEMO_MODE": "1"}), \
+                patch.object(molecule_drawer, "_molecule_to_svg", side_effect=RuntimeError), \
+                patch.object(molecule_drawer, "_render_pubchem_fallback") as remote:
+            molecule_drawer.render_molecule_2d("CCO")
+            remote.assert_not_called()
+
     def test_curcumin_depiction_is_valid_svg(self):
         svg = molecule_to_svg(CURCUMIN_ISOMERIC_SMILES, width=280, height=220)
 
